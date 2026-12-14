@@ -1,5 +1,5 @@
 // Interactive Exercise Engine: Hands-On Project Labs + Code/SQL Drills + Incident Scenarios + Conceptual Quizzes
-import { escapeHtml, renderInline, renderParagraphs, renderCodeBlock, bindCopyButtons } from './renderer.js';
+import { escapeHtml, renderInline, renderParagraphs, renderCodeBlock, bindCopyButtons } from './renderer.js?v=2';
 
 const STORAGE_KEY = 'javadb_quiz_state_v1';
 

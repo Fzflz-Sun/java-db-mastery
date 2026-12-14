@@ -1,4 +1,4 @@
-// Rich Content Renderer + Zero-Dependency Syntax Highlighter (JavaDB Mastery)
+// Rich Content Renderer + Bulletproof Single-Pass Syntax Highlighter (JavaNetDB Mastery)
 
 export function escapeHtml(str = '') {
   return String(str)
@@ -14,7 +14,7 @@ export function renderInline(text = '') {
   const codes = [];
   s = s.replace(/`([^`]+)`/g, (_, inner) => {
     codes.push(`<code class="inline-code">${inner}</code>`);
-    return `\u0000CODE${codes.length - 1}\u0000`;
+    return `\uE000${codes.length - 1}\uE001`;
   });
   // Markdown links [label](https://...)
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
@@ -23,7 +23,7 @@ export function renderInline(text = '') {
   // Italic *...*
   s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
   // Restore code spans
-  s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codes[Number(i)]);
+  s = s.replace(/\uE000(\d+)\uE001/g, (_, i) => codes[Number(i)]);
   return s;
 }
 
@@ -36,72 +36,103 @@ export function renderParagraphs(text = '') {
     .join('');
 }
 
-// Lightweight token-based syntax highlighter supporting Java, SQL, Bash, YAML, JSON, Lua, JS, XML
-const LANG_KEYWORDS = {
-  java: /\b(abstract|assert|boolean|break|byte|case|catch|char|class|const|continue|default|do|double|else|enum|extends|final|finally|float|for|if|implements|import|instanceof|int|interface|long|native|new|non-sealed|package|permits|private|protected|public|record|return|sealed|short|static|strictfp|super|switch|synchronized|this|throw|throws|transient|try|var|void|volatile|when|while|yield|true|false|null)\b/g,
-  sql: /\b(SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|ALTER|DROP|TABLE|INDEX|UNIQUE|PRIMARY|KEY|FOREIGN|REFERENCES|JOIN|INNER|LEFT|RIGHT|FULL|OUTER|CROSS|ON|GROUP|BY|ORDER|ASC|DESC|HAVING|LIMIT|OFFSET|UNION|ALL|DISTINCT|AS|AND|OR|NOT|IN|EXISTS|BETWEEN|LIKE|ILIKE|IS|NULL|CASE|WHEN|THEN|ELSE|END|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|FOR|SHARE|NOWAIT|SKIP|LOCKED|EXPLAIN|ANALYZE|BUFFERS|WITH|RECURSIVE|OVER|PARTITION|CONCURRENTLY|USING|CONFLICT|DO|NOTHING|RETURNING|VACUUM|FULL|VERBOSE|POLICY|ENABLE|ROW|LEVEL|SECURITY|ALGORITHM|INSTANT|INPLACE|LOCK|NONE|ENGINE|PARTITION|HASH|RANGE|ORDER|FINAL|PREWHERE|MATERIALIZED|VIEW|TRUE|FALSE)\b/gi,
-  lua: /\b(local|function|if|then|else|elseif|end|for|in|do|while|repeat|until|return|break|and|or|not|nil|true|false)\b/g,
-  bash: /\b(if|then|else|fi|for|do|done|while|export|echo|grep|awk|sed|curl|jcmd|jstack|jmap|jstat|top|printf|java|psql|mysql|redis-cli|docker|kubectl|gh-ost)\b/g,
-  javascript: /\b(const|let|var|function|return|if|else|for|while|switch|case|break|continue|new|class|extends|import|export|default|async|await|try|catch|finally|throw|true|false|null|undefined)\b/g,
-  js: /\b(const|let|var|function|return|if|else|for|while|switch|case|break|continue|new|class|extends|import|export|default|async|await|try|catch|finally|throw|true|false|null|undefined)\b/g,
+// Single-pass token-based syntax highlighter: scans left-to-right once, zero placeholders, impossible to corrupt text
+const KEYWORDS_MAP = {
+  java: 'abstract|assert|boolean|break|byte|case|catch|char|class|const|continue|default|do|double|else|enum|extends|final|finally|float|for|if|implements|import|instanceof|int|interface|long|native|new|non-sealed|package|permits|private|protected|public|record|return|sealed|short|static|strictfp|super|switch|synchronized|this|throw|throws|transient|try|var|void|volatile|when|while|yield|true|false|null',
+  sql: 'SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|ALTER|DROP|TABLE|INDEX|UNIQUE|PRIMARY|KEY|FOREIGN|REFERENCES|JOIN|INNER|LEFT|RIGHT|FULL|OUTER|CROSS|ON|GROUP|BY|ORDER|ASC|DESC|HAVING|LIMIT|OFFSET|UNION|ALL|DISTINCT|AS|AND|OR|NOT|IN|EXISTS|BETWEEN|LIKE|ILIKE|IS|NULL|CASE|WHEN|THEN|ELSE|END|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|FOR|SHARE|NOWAIT|SKIP|LOCKED|EXPLAIN|ANALYZE|BUFFERS|WITH|RECURSIVE|OVER|PARTITION|CONCURRENTLY|USING|CONFLICT|DO|NOTHING|RETURNING|VACUUM|FULL|VERBOSE|POLICY|ENABLE|ROW|LEVEL|SECURITY|ALGORITHM|INSTANT|INPLACE|LOCK|NONE|ENGINE|HASH|RANGE|FINAL|PREWHERE|MATERIALIZED|VIEW|TRUE|FALSE|CHECK|DEFAULT|COMMENT|FORCE|ADD|IGNORE|DUPLICATE',
+  lua: 'local|function|if|then|else|elseif|end|for|in|do|while|repeat|until|return|break|and|or|not|nil|true|false',
+  bash: 'if|then|else|fi|for|do|done|while|export|echo|grep|awk|sed|curl|jcmd|jstack|jmap|jstat|top|printf|java|psql|mysql|redis-cli|docker|kubectl|gh-ost|ss|netstat|sysctl|tcpdump|mtr|sudo',
+  sh: 'if|then|else|fi|for|do|done|while|export|echo|grep|awk|sed|curl|jcmd|jstack|jmap|jstat|top|printf|java|psql|mysql|redis-cli|docker|kubectl|gh-ost|ss|netstat|sysctl|tcpdump|mtr|sudo',
+  javascript: 'const|let|var|function|return|if|else|for|while|switch|case|break|continue|new|class|extends|import|export|default|async|await|try|catch|finally|throw|true|false|null|undefined',
+  js: 'const|let|var|function|return|if|else|for|while|switch|case|break|continue|new|class|extends|import|export|default|async|await|try|catch|finally|throw|true|false|null|undefined',
+  json: 'true|false|null',
+  nginx: 'upstream|server|location|listen|proxy_pass|proxy_http_version|proxy_set_header|keepalive|keepalive_requests|keepalive_timeout|ssl_protocols'
 };
 
-export function highlightCode(rawCode = '', lang = 'text') {
-  const l = (lang || 'text').toLowerCase();
-  let code = escapeHtml(rawCode);
-  if (l === 'text' || l === 'plain') return code;
+const SQL_TYPES = 'BIGINT|INT|INTEGER|SMALLINT|TINYINT|VARCHAR|CHAR|TEXT|JSONB|JSON|TIMESTAMP|TIMESTAMPTZ|DATETIME|DATE|DECIMAL|NUMERIC|BOOLEAN|UUID|VECTOR|BYTEA|SERIAL|BIGSERIAL|INT64|FLOAT64|UINT32|UINT64|STRING|LOWCARDINALITY';
 
-  // Placeholder masking to prevent nested replacements
-  const tokens = [];
-  const mask = (cls, text) => {
-    tokens.push(`<span class="${cls}">${text}</span>`);
-    return `\u0001T${tokens.length - 1}\u0001`;
-  };
+function buildLangRegex(l) {
+  const parts = [];
+  const groups = [];
 
-  // 1. Block comments /* ... */
-  code = code.replace(/\/\*[\s\S]*?\*\//g, m => mask('tok-cmt', m));
-  // 2. Single-line comments (//, --, # depending on language)
+  // 1. Comments
   if (l === 'sql' || l === 'lua') {
-    code = code.replace(/--[^\n]*/g, m => mask('tok-cmt', m));
-  } else if (l === 'bash' || l === 'sh' || l === 'yaml' || l === 'yml' || l === 'properties') {
-    code = code.replace(/#[^\n]*/g, m => mask('tok-cmt', m));
+    parts.push('(\\/\\*[\\s\\S]*?\\*\\/|--[^\\n]*)');
+  } else if (l === 'bash' || l === 'sh' || l === 'yaml' || l === 'yml' || l === 'properties' || l === 'nginx' || l === 'conf') {
+    parts.push('(#[^\\n]*)');
   } else {
-    code = code.replace(/\/\/[^\n]*/g, m => mask('tok-cmt', m));
+    parts.push('(\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*)');
   }
+  groups.push('tok-cmt');
 
-  // 3. Strings (double and single quoted)
-  code = code.replace(/&quot;(?:\\.|[^&]|&(?!quot;))*?&quot;/g, m => mask('tok-str', m));
-  code = code.replace(/'(?:\\.|[^'\n])*?'/g, m => mask('tok-str', m));
+  // 2. Strings (already HTML-escaped: double quotes are &quot;)
+  parts.push("(&quot;(?:\\\\.|[^&\\n]|&(?!quot;))*?&quot;|'(?:\\\\.|[^'\\n])*?')");
+  groups.push('tok-str');
+
+  // 3. Pass-through HTML entities so &lt; &gt; &amp; are never partially matched
+  parts.push('(&(?:?:amp|lt|gt|quot);)'.replace('?:?:', '?:'));
+  groups.push(null);
 
   // 4. Annotations (@Override, @Transactional)
   if (l === 'java') {
-    code = code.replace(/@[A-Za-z_][A-Za-z0-9_]*/g, m => mask('tok-ann', m));
+    parts.push('(@[A-Za-z_][A-Za-z0-9_]*)');
+    groups.push('tok-ann');
   }
 
-  // 5. YAML / JSON keys
-  if (l === 'yaml' || l === 'yml') {
-    code = code.replace(/^(\s*[a-zA-Z0-9_.-]+)(:)/gm, (_, k, c) => mask('tok-fn', k) + c);
+  // 5. YAML keys
+  if (l === 'yaml' || l === 'yml' || l === 'properties') {
+    parts.push('^([ \\t]*[A-Za-z0-9_.-]+)(?=\\s*[:=])');
+    groups.push('tok-fn');
   }
 
   // 6. Keywords
-  const kwRegex = LANG_KEYWORDS[l];
-  if (kwRegex) {
-    code = code.replace(kwRegex, m => mask('tok-kw', m));
+  if (KEYWORDS_MAP[l]) {
+    parts.push(`\\b(${KEYWORDS_MAP[l]})\\b`);
+    groups.push('tok-kw');
   }
 
-  // 7. Java Capitalized Types & SQL types
+  // 7. Types
   if (l === 'java') {
-    code = code.replace(/\b([A-Z][A-Za-z0-9_]*)\b/g, m => mask('tok-type', m));
+    parts.push('\\b([A-Z][A-Za-z0-9_]*)\\b');
+    groups.push('tok-type');
   } else if (l === 'sql') {
-    code = code.replace(/\b(BIGINT|INT|INTEGER|SMALLINT|TINYINT|VARCHAR|CHAR|TEXT|JSONB|JSON|TIMESTAMP|TIMESTAMPTZ|DATE|DECIMAL|NUMERIC|BOOLEAN|UUID|VECTOR|BYTEA|SERIAL|BIGSERIAL|INT64|FLOAT64|STRING|DATETIME)\b/gi, m => mask('tok-type', m));
+    parts.push(`\\b(${SQL_TYPES})\\b`);
+    groups.push('tok-type');
   }
 
   // 8. Numbers
-  code = code.replace(/\b(\d+(?:\.\d+)?(?:L|f|d|ms|s|MB|GB|KB)?)\b/g, m => mask('tok-num', m));
+  parts.push('\\b(\\d+(?:\\.\\d+)?(?:L|f|d|ms|s|MB|GB|KB)?)\\b');
+  groups.push('tok-num');
 
-  // Restore tokens
-  code = code.replace(/\u0001T(\d+)\u0001/g, (_, i) => tokens[Number(i)]);
-  return code;
+  const flags = l === 'sql' ? 'gim' : 'gm';
+  return { regex: new RegExp(parts.join('|'), flags), groups };
+}
+
+const REGEX_CACHE = new Map();
+
+export function highlightCode(rawCode = '', lang = 'text') {
+  const l = (lang || 'text').toLowerCase();
+  const code = escapeHtml(rawCode);
+  if (l === 'text' || l === 'plain' || l === 'xml' || l === 'html') return code;
+
+  let entry = REGEX_CACHE.get(l);
+  if (!entry) {
+    entry = buildLangRegex(l);
+    REGEX_CACHE.set(l, entry);
+  }
+  const { regex, groups } = entry;
+  regex.lastIndex = 0;
+
+  return code.replace(regex, (...args) => {
+    const fullMatch = args[0];
+    for (let i = 0; i < groups.length; i++) {
+      if (args[i + 1] !== undefined) {
+        const cls = groups[i];
+        return cls ? `<span class="${cls}">${fullMatch}</span>` : fullMatch;
+      }
+    }
+    return fullMatch;
+  });
 }
 
 export function renderCodeBlock(code, lang = 'java', title = '') {

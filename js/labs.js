@@ -1,5 +1,5 @@
 // 5 Interactive Visual Labs for Java, Networking & Multi-Model Databases (Light & Dark Theme Aware)
-import { escapeHtml } from './renderer.js';
+import { escapeHtml } from './renderer.js?v=2';
 
 const LABS = [
   { id: 'jvm-gc', icon: '⚙️', title: 'JVM 分代内存与 GC 模拟器' },

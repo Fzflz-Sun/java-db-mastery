@@ -1,6 +1,6 @@
 // JavaNetDB Mastery — Main SPA Controller (Runoob 3-Column Layout + Dark Mode + Search + Progress)
 import catalog from './data/catalog.js';
-import { escapeHtml, renderInline, renderBlock, bindCopyButtons } from './renderer.js';
+import { escapeHtml, renderInline, renderBlock, bindCopyButtons } from './renderer.js?v=2';
 import { renderExerciseCard, bindExerciseInteractions, renderExerciseArena, loadQuizState, getQuizStats } from './quiz-engine.js';
 import { renderLabsView } from './labs.js';
 
