@@ -3,12 +3,18 @@ import catalog from './data/catalog.js';
 import { escapeHtml, renderInline, renderBlock, bindCopyButtons } from './renderer.js?v=2';
 import { renderExerciseCard, bindExerciseInteractions, renderExerciseArena, loadQuizState, getQuizStats } from './quiz-engine.js';
 import { renderLabsView } from './labs.js';
+import { NotesManager } from './notes.js?v=3';
 
 const COMPLETED_KEY = 'javadb_completed_chapters_v1';
 const THEME_KEY = 'javadb_theme';
 
 let currentCleanup = null;
 let collapsedModules = new Set();
+
+const chapterTitleLookup = new Map(catalog.allChapters.map(c => [c.id, c.title]));
+chapterTitleLookup.set('__books__', '权威书单与 12 周路线');
+
+let notesManager = null;
 
 function loadCompleted() {
   try {
@@ -334,6 +340,7 @@ function renderChapterView(main, chapterId) {
 
   // Right-side TOC
   renderTOC(chapter, chapterExercises.length);
+  notesManager?.applyChapterHighlights(chapter.id, main);
 }
 
 function renderTOC(chapter, exCount) {
@@ -360,9 +367,12 @@ function renderTOC(chapter, exCount) {
 
   if (actions) {
     actions.innerHTML = `
-      <a href="#/exercises" class="btn btn-secondary btn-sm">🧪 进入全站刷题</a>
+      <button type="button" class="btn btn-secondary btn-sm" id="toc-open-notes">📒 查看本章笔记</button>
+      <a href="#/exercises" class="btn btn-ghost btn-sm">🧪 进入全站刷题</a>
       <a href="#/labs/jvm-gc" class="btn btn-ghost btn-sm">🔬 打开可视化实验室</a>
+      <div style="font-size:0.74rem;color:var(--text-muted);line-height:1.5;margin-top:4px;">💡 选中正文任意文字，即可 5 色笔高亮、写想法、贴图或手绘草图</div>
     `;
+    actions.querySelector('#toc-open-notes')?.addEventListener('click', () => notesManager?.openDrawer());
   }
 
   // Scroll spy
@@ -607,11 +617,13 @@ function handleRoute() {
     const chapId = route.replace('/chapter/', '').split('#')[0];
     renderChapterView(main, chapId);
   } else if (route.startsWith('/exercises')) {
+    notesManager?.clearChapterContext();
     setNavActive('exercises');
     setShellLayout('wide');
     renderSidebar(null, document.getElementById('sidebar-filter')?.value || '');
     currentCleanup = renderExerciseArena(main, catalog, updateProgressUI);
   } else if (route.startsWith('/labs')) {
+    notesManager?.clearChapterContext();
     setNavActive('labs');
     setShellLayout('wide');
     renderSidebar(null, document.getElementById('sidebar-filter')?.value || '');
@@ -619,7 +631,9 @@ function handleRoute() {
     renderLabsView(main, labId);
   } else if (route.startsWith('/books')) {
     renderBooksRoadmapView(main);
+    notesManager?.applyChapterHighlights('__books__', main);
   } else {
+    notesManager?.clearChapterContext();
     renderHomeView(main);
   }
 
@@ -629,6 +643,12 @@ function handleRoute() {
 /* ==========================================================================
    Bootstrap
    ========================================================================== */
+notesManager = new NotesManager({
+  siteKey: 'javadb',
+  getChapterTitle: id => chapterTitleLookup.get(id) || id,
+  onToast: showToast
+});
+notesManager.init();
 initTheme();
 initNavigation();
 initSearchModal();
